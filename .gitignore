@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+*.zip
+*.log
+.DS_Store
+
+# Sengaja TIDAK meng-ignore dist/ dan .env.production agar hasil build siap pakai di hosting (cPanel)
