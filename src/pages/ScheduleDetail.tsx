@@ -46,8 +46,8 @@ export default function ScheduleDetail() {
 
   const checkInMutation = useMutation({
     mutationFn: (bookingCode: string) => etiketService.checkInTicket(bookingCode),
-    onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['appointment-detail', id] });
+    onSuccess: async (res) => {
+      await queryClient.invalidateQueries({ queryKey: ['appointment-detail', id] });
       queryClient.invalidateQueries({ queryKey: ['tickets-summary'] });
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       toast.success(res.message);
@@ -57,8 +57,8 @@ export default function ScheduleDetail() {
 
   const cancelMutation = useMutation({
     mutationFn: () => etiketService.cancelAppointment(id!, 'Dibatalkan dari detail e-tiket'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['appointment-detail', id] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['appointment-detail', id] });
       queryClient.invalidateQueries({ queryKey: ['tickets-summary'] });
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       setIsCancelDialogOpen(false);

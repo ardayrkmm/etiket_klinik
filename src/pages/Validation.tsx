@@ -64,6 +64,7 @@ export default function Validation() {
       setLookupError(null);
       queryClient.invalidateQueries({ queryKey: ['tickets-summary'] });
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['appointment-detail'] });
       toast.success(res.message);
     },
     onError: (err) => handleApiError(err),
