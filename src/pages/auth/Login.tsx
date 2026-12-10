@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { Ticket } from 'lucide-react';
 import apiClient from '@/api/axios';
 import { useAuthStore } from '@/store/useAuthStore';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,9 +77,6 @@ export default function Login() {
           <Ticket className="w-6 h-6 text-primary" />
         </div>
         <CardTitle className="text-2xl font-bold text-slate-900">{clinicName}</CardTitle>
-        <CardDescription>
-          Masuk ke Portal E-Tiket Klinik dengan akun staf / admin Rekam Medis Anda
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
