@@ -1,44 +1,73 @@
-import { useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, FileDown, ImageDown } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { TicketCard } from '@/components/TicketCard';
-import { etiketService } from '@/services/etiketService';
+import { useRef, useState } from "react";
+import { useParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { CheckCircle2, FileDown, ImageDown } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { TicketCard } from "@/components/TicketCard";
+import { etiketService } from "@/services/etiketService";
 
 export default function PublicTicket() {
   const { token } = useParams<{ token: string }>();
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [isExportingJpg, setIsExportingJpg] = useState(false);
 
-  const { data: ticket, isLoading, isError } = useQuery({
-    queryKey: ['public-ticket', token],
+  const {
+    data: ticket,
+    isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ["public-ticket", token],
     queryFn: () => etiketService.getPublicTicket(token!),
     enabled: Boolean(token),
     retry: false,
   });
 
+  // const handleDownloadJpg = async () => {
+  //   if (!cardRef.current || !ticket) return;
+  //   setIsExportingJpg(true);
+  //   try {
+  //     const { default: html2canvas } = await import('html2canvas');
+  //     const canvas = await html2canvas(cardRef.current, {
+  //       scale: 2,
+  //       backgroundColor: '#ffffff',
+  //       useCORS: true,
+  //     });
+  //     const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+  //     const link = document.createElement('a');
+  //     link.href = dataUrl;
+  //     link.download = `etiket-${ticket.booking_code}.jpg`;
+  //     document.body.appendChild(link);
+  //     link.click();
+  //     document.body.removeChild(link);
+  //     toast.success('E-tiket JPG berhasil diunduh');
+  //   } catch {
+  //     toast.error('Gagal mengunduh gambar JPG. Silakan coba unduh versi PDF.');
+  //   } finally {
+  //     setIsExportingJpg(false);
+  //   }
+  // };
+
   const handleDownloadJpg = async () => {
     if (!cardRef.current || !ticket) return;
     setIsExportingJpg(true);
     try {
-      const { default: html2canvas } = await import('html2canvas');
-      const canvas = await html2canvas(cardRef.current, {
-        scale: 2,
-        backgroundColor: '#ffffff',
-        useCORS: true,
+      const { toJpeg } = await import("html-to-image");
+      const dataUrl = await toJpeg(cardRef.current, {
+        quality: 0.95,
+        pixelRatio: 2,
+        backgroundColor: "#ffffff",
       });
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-      const link = document.createElement('a');
+
+      const link = document.createElement("a");
       link.href = dataUrl;
       link.download = `etiket-${ticket.booking_code}.jpg`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      toast.success('E-tiket JPG berhasil diunduh');
+      toast.success("E-tiket JPG berhasil diunduh");
     } catch {
-      toast.error('Gagal mengunduh gambar JPG. Silakan coba unduh versi PDF.');
+      toast.error("Gagal mengunduh gambar JPG. Silakan coba unduh versi PDF.");
     } finally {
       setIsExportingJpg(false);
     }
@@ -67,10 +96,12 @@ export default function PublicTicket() {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-2">
-          <h1 className="text-lg font-bold text-slate-900">E-Tiket Tidak Ditemukan</h1>
+          <h1 className="text-lg font-bold text-slate-900">
+            E-Tiket Tidak Ditemukan
+          </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Tautan e-tiket tidak valid atau jadwal sudah tidak berlaku. Silakan hubungi staf klinik
-            untuk mendapatkan tautan terbaru.
+            Tautan e-tiket tidak valid atau jadwal sudah tidak berlaku. Silakan
+            hubungi staf klinik untuk mendapatkan tautan terbaru.
           </p>
         </div>
       </main>
@@ -87,11 +118,11 @@ export default function PublicTicket() {
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              Check-in terverifikasi pada{' '}
-              {new Date(ticket.checked_in_at).toLocaleString('id-ID', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}{' '}
+              Check-in terverifikasi pada{" "}
+              {new Date(ticket.checked_in_at).toLocaleString("id-ID", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}{" "}
               WIB
             </span>
           </div>
@@ -119,9 +150,13 @@ export default function PublicTicket() {
             </a>
           </Button>
 
-          <Button size="lg" onClick={handleDownloadJpg} disabled={isExportingJpg}>
+          <Button
+            size="lg"
+            onClick={handleDownloadJpg}
+            disabled={isExportingJpg}
+          >
             <ImageDown className="w-4 h-4" />
-            {isExportingJpg ? 'Memproses...' : 'Unduh JPG'}
+            {isExportingJpg ? "Memproses..." : "Unduh JPG"}
           </Button>
         </div>
       </div>
