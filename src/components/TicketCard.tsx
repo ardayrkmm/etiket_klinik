@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { StatusBadge } from '@/components/StatusBadge';
 
@@ -24,6 +25,20 @@ export function TicketCard({
   timeRange,
   status,
 }: TicketCardProps) {
+  const qrWrapRef = useRef<HTMLDivElement | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const canvas = qrWrapRef.current?.querySelector('canvas');
+    if (canvas) {
+      try {
+        setQrDataUrl(canvas.toDataURL('image/png'));
+      } catch {
+        setQrDataUrl(null);
+      }
+    }
+  }, [qrValue]);
+
   return (
     <article className="w-full max-w-[440px] mx-auto bg-white border border-slate-200 rounded-2xl overflow-hidden text-slate-900">
       {/* Header Klinik */}
@@ -53,7 +68,19 @@ export function TicketCard({
         </p>
 
         <div className="mt-4 inline-flex items-center justify-center p-3 bg-white border border-slate-200 rounded-xl">
-          <QRCodeCanvas value={qrValue} size={156} level="M" includeMargin={true} />
+          <div ref={qrWrapRef} className={qrDataUrl ? 'hidden' : 'block'}>
+            <QRCodeCanvas value={qrValue} size={312} level="M" includeMargin={true} style={{ width: 156, height: 156 }} />
+          </div>
+          {qrDataUrl && (
+            <img
+              src={qrDataUrl}
+              alt={`QR Code ${bookingCode}`}
+              width={156}
+              height={156}
+              className="w-[156px] h-[156px] block"
+              style={{ imageRendering: 'pixelated' }}
+            />
+          )}
         </div>
       </div>
 
