@@ -266,12 +266,12 @@ export default function Schedules() {
               <Label htmlFor="filter-end" className="text-xs text-slate-600">
                 Sampai Tanggal
               </Label>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Input
                   id="filter-end"
                   type="date"
                   value={endDate}
-                  className="tabular-nums"
+                  className="tabular-nums min-w-0 flex-1"
                   onChange={(e) => {
                     setEndDate(e.target.value);
                     setPage(1);

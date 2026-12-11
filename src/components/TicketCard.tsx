@@ -1,4 +1,4 @@
-import { QRCodeSVG } from 'qrcode.react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { StatusBadge } from '@/components/StatusBadge';
 
 export interface TicketCardProps {
@@ -53,7 +53,7 @@ export function TicketCard({
         </p>
 
         <div className="mt-4 inline-flex items-center justify-center p-3 bg-white border border-slate-200 rounded-xl">
-          <QRCodeSVG value={qrValue} size={156} level="M" includeMargin={true} />
+          <QRCodeCanvas value={qrValue} size={156} level="M" includeMargin={true} />
         </div>
       </div>
 
