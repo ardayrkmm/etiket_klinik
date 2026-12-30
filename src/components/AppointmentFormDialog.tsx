@@ -355,21 +355,24 @@ export function AppointmentFormDialog({
     enabled: open && Boolean(selectedDate),
   });
 
+  const hasSelectedTime = Boolean((currentAppointmentTime || '').slice(0, 5));
+
   const bedOccupants = useMemo(() => {
     const list: AppointmentItem[] = Array.isArray(dayAllResp?.data) ? dayAllResp.data : [];
     const map = new Map<string, { patientName: string; time: string; physioName?: string }[]>();
     const activeTime = (currentAppointmentTime || '').slice(0, 5);
+    if (!activeTime) return map;
 
     list
       .filter(
         (item) =>
           item.id !== initialData?.id &&
-          item.status !== 'cancelled' &&
+          !['cancelled', 'telah_tiba', 'completed'].includes(item.status) &&
           Boolean(item.bed_number)
       )
       .forEach((item) => {
         const itemTime = String(item.appointment_time || '').slice(0, 5);
-        if (activeTime && itemTime !== activeTime) return;
+        if (itemTime !== activeTime) return;
         const key = String(item.bed_number).trim().toLowerCase();
         const existing = map.get(key) || [];
         existing.push({
@@ -384,6 +387,14 @@ export function AppointmentFormDialog({
   }, [dayAllResp, currentAppointmentTime, initialData?.id]);
 
   const selectedBed = form.watch('bed_number') || '';
+
+  useEffect(() => {
+    const trimmed = selectedBed.trim().toLowerCase();
+    if (!trimmed) return;
+    if ((bedOccupants.get(trimmed) || []).length > 0) {
+      form.setValue('bed_number', '', { shouldValidate: true });
+    }
+  }, [bedOccupants, selectedBed, form]);
 
   const roomByName = useMemo(() => {
     const map = new Map<string, { id: string; name: string }>();
@@ -545,6 +556,7 @@ export function AppointmentFormDialog({
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       queryClient.invalidateQueries({ queryKey: ['appointment-detail'] });
       queryClient.invalidateQueries({ queryKey: ['booked-slots'] });
+      queryClient.invalidateQueries({ queryKey: ['day-bed-occupancy'] });
       queryClient.invalidateQueries({ queryKey: ['master-patients'] });
       toast.success(
         isEditing
@@ -1082,7 +1094,7 @@ export function AppointmentFormDialog({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="bed_number" className="inline-flex items-center gap-1.5">
                 <BedDouble className="h-4 w-4 text-slate-500" />
-                Pilih Ruang / Bed (Opsional)
+                Pilih Ruang / Bed
               </Label>
               <div className="flex items-center gap-3">
                 {selectedBed && (
@@ -1147,6 +1159,12 @@ export function AppointmentFormDialog({
               </div>
             )}
 
+            {!hasSelectedTime && (
+              <p className="text-xs text-slate-500">
+                Pilih Jam Mulai terlebih dahulu untuk melihat ketersediaan ruang di jam tersebut.
+              </p>
+            )}
+
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {bedOptions.map((bed) => {
                 const isSelected = selectedBed.trim().toLowerCase() === bed.toLowerCase();
@@ -1158,6 +1176,7 @@ export function AppointmentFormDialog({
                   <div key={bed} className="relative group">
                     <button
                       type="button"
+                      disabled={isOccupied}
                       onClick={() =>
                         form.setValue('bed_number', isSelected ? '' : bed, { shouldValidate: true })
                       }
@@ -1166,7 +1185,7 @@ export function AppointmentFormDialog({
                         isSelected
                           ? 'border-primary bg-primary/5 text-primary ring-1 ring-primary'
                           : isOccupied
-                            ? 'border-amber-200 bg-amber-50/70 text-slate-800 hover:bg-amber-50'
+                            ? 'border-amber-200 bg-amber-50/70 text-slate-800 opacity-75 cursor-not-allowed'
                             : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
                       )}
                     >
@@ -1182,14 +1201,16 @@ export function AppointmentFormDialog({
                         title={
                           isOccupied
                             ? occupants.map((o) => `${o.patientName} (${o.time})`).join(', ')
-                            : 'Tersedia'
+                            : hasSelectedTime
+                              ? 'Kosong / Tersedia'
+                              : 'Pilih jam mulai terlebih dahulu'
                         }
                       >
                         {isOccupied
-                          ? `Terisi: ${occupants[0].patientName}${
-                              !currentAppointmentTime ? ` (${occupants[0].time})` : ''
-                            }${occupants.length > 1 ? ` +${occupants.length - 1}` : ''}`
-                          : 'Kosong / Tersedia'}
+                          ? `Terisi: ${occupants[0].patientName}${occupants.length > 1 ? ` +${occupants.length - 1}` : ''}`
+                          : hasSelectedTime
+                            ? 'Kosong / Tersedia'
+                            : 'Pilih jam dulu'}
                       </span>
                     </button>
 
@@ -1199,8 +1220,8 @@ export function AppointmentFormDialog({
                         onClick={() => deleteRoomMutation.mutate(matchedRoom)}
                         disabled={deleteRoomMutation.isPending}
                         aria-label={`Hapus ${bed}`}
-                        title={`Hapus ${bed} dari database`}
-                        className="absolute right-1.5 top-1.5 rounded p-0.5 text-slate-400 opacity-0 group-hover:opacity-100 hover:bg-slate-200 hover:text-slate-700 transition-opacity"
+                        title={`Hapus ${bed}`}
+                        className="absolute right-1.5 top-1.5 rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors"
                       >
                         <X className="h-3 w-3" />
                       </button>
