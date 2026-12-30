@@ -96,7 +96,6 @@ export default function Schedules() {
         end_date: endDate || undefined,
         physiotherapist_id: therapistId !== 'all' ? therapistId : undefined,
       }),
-    refetchInterval: 5000,
   });
 
   const appointments: AppointmentItem[] = Array.isArray(resp?.data) ? resp.data : [];
@@ -357,7 +356,14 @@ export default function Schedules() {
                             </div>
                           </TableCell>
                           <TableCell className="text-slate-800">{apt.service_master?.name || '-'}</TableCell>
-                          <TableCell className="text-slate-800">{apt.physiotherapist?.name || '-'}</TableCell>
+                          <TableCell className="text-slate-800">
+                            <div>{apt.physiotherapist?.name || '-'}</div>
+                            {apt.bed_number && (
+                              <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 mt-0.5">
+                                {apt.bed_number}
+                              </span>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <StatusBadge status={apt.status} />
                           </TableCell>

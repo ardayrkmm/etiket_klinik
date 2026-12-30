@@ -45,7 +45,6 @@ export default function Dashboard() {
   } = useQuery({
     queryKey: ['tickets-summary', selectedDate],
     queryFn: () => etiketService.getSummary(selectedDate),
-    refetchInterval: 5000,
   });
 
   const checkInMutation = useMutation({
@@ -255,8 +254,13 @@ export default function Dashboard() {
                         </TableCell>
                         <TableCell>
                           <div className="text-slate-900">{apt.service_master?.name || '-'}</div>
-                          <div className="text-xs text-slate-600">
-                            {apt.physiotherapist?.name || '-'}
+                          <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
+                            <span>{apt.physiotherapist?.name || '-'}</span>
+                            {apt.bed_number && (
+                              <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                                {apt.bed_number}
+                              </span>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell>
@@ -320,6 +324,7 @@ export default function Dashboard() {
                         </p>
                         <p className="text-xs text-slate-600 tabular-nums">
                           {formatTimeRange(apt)} • {apt.physiotherapist?.name || '-'}
+                          {apt.bed_number ? ` • ${apt.bed_number}` : ''}
                         </p>
                       </div>
                       <StatusBadge status={apt.status} />

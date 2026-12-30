@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, Users } from 'lucide-react';
+import { BedDouble, Check, ChevronsUpDown, Plus, Search, UserPlus, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -44,6 +44,7 @@ const appointmentSchema = z
     service_master_id: z.string().min(1, 'Layanan wajib dipilih'),
     appointment_date: z.string().min(1, 'Tanggal wajib diisi'),
     appointment_time: z.string().min(1, 'Jam mulai wajib dipilih'),
+    bed_number: z.string().optional(),
     complaint: z.string().optional(),
     notes: z.string().optional(),
   })
@@ -119,6 +120,12 @@ export function AppointmentFormDialog({
   const queryClient = useQueryClient();
   const isEditing = Boolean(initialData?.id);
   const [useManualTime, setUseManualTime] = useState(false);
+  const [isAddingBed, setIsAddingBed] = useState(false);
+  const [newBedName, setNewBedName] = useState('');
+  const [patientSearch, setPatientSearch] = useState('');
+  const [patientDropdownOpen, setPatientDropdownOpen] = useState(false);
+  const [highlightedPatientIdx, setHighlightedPatientIdx] = useState(0);
+  const patientComboboxRef = useRef<HTMLDivElement>(null);
   const userRole = useAuthStore((s) => String(s.user?.role || '').toLowerCase());
   const canCreatePatient = ['admin', 'owner', 'staff'].includes(userRole);
 
@@ -152,6 +159,12 @@ export function AppointmentFormDialog({
     enabled: open,
   });
 
+  const { data: rooms = [] } = useQuery({
+    queryKey: ['master-rooms'],
+    queryFn: () => etiketService.getRooms(),
+    enabled: open,
+  });
+
   const form = useForm<FormValues>({
     resolver: zodResolver(appointmentSchema),
     defaultValues: {
@@ -168,6 +181,7 @@ export function AppointmentFormDialog({
       service_master_id: '',
       appointment_date: getTodayDateString(),
       appointment_time: '',
+      bed_number: '',
       complaint: '',
       notes: '',
     },
@@ -176,6 +190,11 @@ export function AppointmentFormDialog({
   useEffect(() => {
     if (open) {
       setUseManualTime(false);
+      setIsAddingBed(false);
+      setNewBedName('');
+      setPatientSearch('');
+      setPatientDropdownOpen(false);
+      setHighlightedPatientIdx(0);
       form.reset({
         patient_mode: 'existing',
         patient_id: initialData?.patient_id ? String(initialData.patient_id) : '',
@@ -194,6 +213,7 @@ export function AppointmentFormDialog({
         appointment_time: initialData?.appointment_time
           ? initialData.appointment_time.slice(0, 5)
           : '',
+        bed_number: initialData?.bed_number || '',
         complaint: initialData?.complaint || '',
         notes: initialData?.notes || '',
       });
@@ -201,7 +221,59 @@ export function AppointmentFormDialog({
   }, [open, initialData, form]);
 
   const patientMode = form.watch('patient_mode');
+  const selectedPatientId = form.watch('patient_id') || '';
   const selectedCategory = form.watch('new_patient_patient_category_id');
+
+  const selectedPatient = useMemo(
+    () => patients.find((p) => String(p.id) === String(selectedPatientId)) || null,
+    [patients, selectedPatientId]
+  );
+
+  const filteredPatients = useMemo(() => {
+    const q = patientSearch.trim().toLowerCase();
+    if (!q) return patients;
+    return patients.filter((p) => {
+      const name = (p.name || '').toLowerCase();
+      const mrn = (p.medical_record_number || '').toLowerCase();
+      const nik = (p.nik || '').toLowerCase();
+      const phone = (p.phone || '').toLowerCase();
+      return name.includes(q) || mrn.includes(q) || nik.includes(q) || phone.includes(q);
+    });
+  }, [patients, patientSearch]);
+
+  useEffect(() => {
+    setHighlightedPatientIdx(0);
+  }, [patientSearch, patientDropdownOpen]);
+
+  useEffect(() => {
+    if (!patientDropdownOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        patientComboboxRef.current &&
+        !patientComboboxRef.current.contains(event.target as Node)
+      ) {
+        setPatientDropdownOpen(false);
+        setPatientSearch('');
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [patientDropdownOpen]);
+
+  const formatPatientLabel = (p: PatientSummary) =>
+    `${p.name}${p.medical_record_number ? ` (${p.medical_record_number})` : ''}`;
+
+  const handleSelectPatient = (p: PatientSummary) => {
+    form.setValue('patient_id', String(p.id), { shouldValidate: true });
+    setPatientSearch('');
+    setPatientDropdownOpen(false);
+  };
+
+  const handleClearPatient = () => {
+    form.setValue('patient_id', '', { shouldValidate: true });
+    setPatientSearch('');
+    setPatientDropdownOpen(true);
+  };
 
   // Pilih otomatis kategori "Umum" bila tersedia agar input pasien baru lebih ringkas
   useEffect(() => {
@@ -272,6 +344,132 @@ export function AppointmentFormDialog({
       .map((item) => String(item.appointment_time || '').slice(0, 5))
   );
 
+  const { data: dayAllResp } = useQuery({
+    queryKey: ['day-bed-occupancy', selectedDate],
+    queryFn: () =>
+      etiketService.getAppointments({
+        per_page: 200,
+        start_date: selectedDate,
+        end_date: selectedDate,
+      }),
+    enabled: open && Boolean(selectedDate),
+  });
+
+  const bedOccupants = useMemo(() => {
+    const list: AppointmentItem[] = Array.isArray(dayAllResp?.data) ? dayAllResp.data : [];
+    const map = new Map<string, { patientName: string; time: string; physioName?: string }[]>();
+    const activeTime = (currentAppointmentTime || '').slice(0, 5);
+
+    list
+      .filter(
+        (item) =>
+          item.id !== initialData?.id &&
+          item.status !== 'cancelled' &&
+          Boolean(item.bed_number)
+      )
+      .forEach((item) => {
+        const itemTime = String(item.appointment_time || '').slice(0, 5);
+        if (activeTime && itemTime !== activeTime) return;
+        const key = String(item.bed_number).trim().toLowerCase();
+        const existing = map.get(key) || [];
+        existing.push({
+          patientName: item.patient?.name || 'Pasien',
+          time: itemTime,
+          physioName: item.physiotherapist?.name,
+        });
+        map.set(key, existing);
+      });
+
+    return map;
+  }, [dayAllResp, currentAppointmentTime, initialData?.id]);
+
+  const selectedBed = form.watch('bed_number') || '';
+
+  const roomByName = useMemo(() => {
+    const map = new Map<string, { id: string; name: string }>();
+    rooms.forEach((room) => {
+      map.set(room.name.trim().toLowerCase(), room);
+    });
+    return map;
+  }, [rooms]);
+
+  const bedOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    const addUnique = (name?: string | null) => {
+      const trimmed = (name || '').trim();
+      if (!trimmed) return;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(trimmed);
+    };
+
+    rooms.forEach((room) => addUnique(room.name));
+
+    const dayList: AppointmentItem[] = Array.isArray(dayAllResp?.data) ? dayAllResp.data : [];
+    dayList.forEach((item) => addUnique(item.bed_number));
+    addUnique(initialData?.bed_number);
+
+    return result;
+  }, [rooms, dayAllResp, initialData?.bed_number]);
+
+  const getNextBedSuggestion = () => {
+    let maxNum = 0;
+    bedOptions.forEach((b) => {
+      const match = /^(?:ruang|bed)\s+(\d+)$/i.exec(b.trim());
+      if (match) {
+        const num = Number(match[1]);
+        if (num > maxNum) maxNum = num;
+      }
+    });
+    return `Ruang ${maxNum + 1}`;
+  };
+
+  const createRoomMutation = useMutation({
+    mutationFn: (name: string) => etiketService.createRoom(name),
+    onSuccess: (room) => {
+      queryClient.invalidateQueries({ queryKey: ['master-rooms'] });
+      form.setValue('bed_number', room.name, { shouldValidate: true });
+      setNewBedName('');
+      setIsAddingBed(false);
+      toast.success(`"${room.name}" berhasil disimpan`);
+    },
+    onError: (err) => handleApiError(err),
+  });
+
+  const deleteRoomMutation = useMutation({
+    mutationFn: (room: { id: string; name: string }) => etiketService.deleteRoom(room.id),
+    onSuccess: (_res, room) => {
+      queryClient.invalidateQueries({ queryKey: ['master-rooms'] });
+      if (selectedBed.trim().toLowerCase() === room.name.trim().toLowerCase()) {
+        form.setValue('bed_number', '', { shouldValidate: true });
+      }
+      toast.success(`"${room.name}" berhasil dihapus`);
+    },
+    onError: (err) => handleApiError(err),
+  });
+
+  const handleStartAddBed = () => {
+    setNewBedName(getNextBedSuggestion());
+    setIsAddingBed(true);
+  };
+
+  const handleConfirmAddBed = () => {
+    const trimmed = newBedName.trim();
+    if (!trimmed) return;
+
+    const matchedExisting = bedOptions.find((b) => b.toLowerCase() === trimmed.toLowerCase());
+    if (matchedExisting) {
+      form.setValue('bed_number', matchedExisting, { shouldValidate: true });
+      setNewBedName('');
+      setIsAddingBed(false);
+      return;
+    }
+
+    createRoomMutation.mutate(trimmed);
+  };
+
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
       if (isEditing && initialData) {
@@ -281,6 +479,7 @@ export function AppointmentFormDialog({
           service_master_id: values.service_master_id,
           appointment_date: values.appointment_date,
           appointment_time: values.appointment_time,
+          bed_number: values.bed_number?.trim() || undefined,
           status: initialData.status || 'pending',
           complaint: values.complaint,
           notes: values.notes,
@@ -329,6 +528,7 @@ export function AppointmentFormDialog({
           service_master_id: values.service_master_id,
           appointment_date: values.appointment_date,
           appointment_time: values.appointment_time,
+          bed_number: values.bed_number?.trim() || undefined,
           complaint: values.complaint,
           notes: values.notes,
         });
@@ -406,6 +606,8 @@ export function AppointmentFormDialog({
 
   const handleModeChange = (mode: 'existing' | 'new') => {
     form.setValue('patient_mode', mode, { shouldValidate: false });
+    setPatientSearch('');
+    setPatientDropdownOpen(false);
     form.clearErrors([
       'patient_id',
       'new_patient_name',
@@ -474,22 +676,140 @@ export function AppointmentFormDialog({
             </div>
 
             {patientMode === 'existing' ? (
-              <div className="space-y-1.5">
-                <Select
-                  value={form.watch('patient_id') || ''}
-                  onValueChange={(v) => form.setValue('patient_id', v, { shouldValidate: true })}
-                >
-                  <SelectTrigger id="patient_id">
-                    <SelectValue placeholder="Pilih pasien terdaftar..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {patients.map((p) => (
-                      <SelectItem key={p.id} value={String(p.id)}>
-                        {p.name} {p.medical_record_number ? `(${p.medical_record_number})` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="space-y-1.5" ref={patientComboboxRef}>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                  <Input
+                    id="patient_id"
+                    role="combobox"
+                    aria-expanded={patientDropdownOpen}
+                    aria-autocomplete="list"
+                    autoComplete="off"
+                    value={
+                      patientDropdownOpen
+                        ? patientSearch
+                        : selectedPatient
+                          ? formatPatientLabel(selectedPatient)
+                          : ''
+                    }
+                    placeholder={
+                      selectedPatient
+                        ? `Terpilih: ${formatPatientLabel(selectedPatient)} — ketik untuk ganti...`
+                        : 'Ketik nama, No. RM, NIK, atau No. HP pasien...'
+                    }
+                    onFocus={() => setPatientDropdownOpen(true)}
+                    onClick={() => setPatientDropdownOpen(true)}
+                    onChange={(e) => {
+                      setPatientSearch(e.target.value);
+                      if (!patientDropdownOpen) setPatientDropdownOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!patientDropdownOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+                        e.preventDefault();
+                        setPatientDropdownOpen(true);
+                        return;
+                      }
+                      if (!patientDropdownOpen) return;
+
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setHighlightedPatientIdx((prev) =>
+                          filteredPatients.length > 0 ? (prev + 1) % filteredPatients.length : 0
+                        );
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setHighlightedPatientIdx((prev) =>
+                          filteredPatients.length > 0
+                            ? (prev - 1 + filteredPatients.length) % filteredPatients.length
+                            : 0
+                        );
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const target = filteredPatients[highlightedPatientIdx];
+                        if (target) {
+                          handleSelectPatient(target);
+                        }
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setPatientDropdownOpen(false);
+                        setPatientSearch('');
+                      }
+                    }}
+                    className="pl-9 pr-16"
+                  />
+                  <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                    {(selectedPatientId || patientSearch) && (
+                      <button
+                        type="button"
+                        onClick={handleClearPatient}
+                        aria-label="Hapus pilihan pasien"
+                        className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPatientDropdownOpen((prev) => !prev)}
+                      aria-label="Tampilkan daftar pasien"
+                      className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    >
+                      <ChevronsUpDown className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {patientDropdownOpen && (
+                    <div
+                      role="listbox"
+                      className="absolute z-50 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg max-h-60 overflow-y-auto py-1"
+                    >
+                      {filteredPatients.length === 0 ? (
+                        <div className="px-3 py-4 text-center text-xs text-slate-500">
+                          Pasien tidak ditemukan untuk &ldquo;{patientSearch}&rdquo;.
+                        </div>
+                      ) : (
+                        filteredPatients.map((p, idx) => {
+                          const isSelected = String(p.id) === String(selectedPatientId);
+                          const isHighlighted = idx === highlightedPatientIdx;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onMouseEnter={() => setHighlightedPatientIdx(idx)}
+                              onClick={() => handleSelectPatient(p)}
+                              className={cn(
+                                'w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-sm transition-colors',
+                                isHighlighted ? 'bg-slate-100' : 'hover:bg-slate-50',
+                                isSelected && 'font-medium text-primary'
+                              )}
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate">
+                                  {p.name}{' '}
+                                  {p.medical_record_number && (
+                                    <span className="text-xs text-slate-500 font-normal">
+                                      ({p.medical_record_number})
+                                    </span>
+                                  )}
+                                </div>
+                                {(p.phone || p.nik) && (
+                                  <div className="text-xs text-slate-400 truncate">
+                                    {[p.phone, p.nik ? `NIK: ${p.nik}` : null]
+                                      .filter(Boolean)
+                                      .join(' • ')}
+                                  </div>
+                                )}
+                              </div>
+                              {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
                 {form.formState.errors.patient_id && (
                   <p className="text-xs text-red-600">{form.formState.errors.patient_id.message}</p>
                 )}
@@ -755,6 +1075,139 @@ export function AppointmentFormDialog({
                   {form.formState.errors.appointment_time.message}
                 </p>
               )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="bed_number" className="inline-flex items-center gap-1.5">
+                <BedDouble className="h-4 w-4 text-slate-500" />
+                Pilih Ruang / Bed (Opsional)
+              </Label>
+              <div className="flex items-center gap-3">
+                {selectedBed && (
+                  <button
+                    type="button"
+                    onClick={() => form.setValue('bed_number', '', { shouldValidate: true })}
+                    className="text-xs text-slate-500 hover:text-slate-800 hover:underline"
+                  >
+                    Kosongkan pilihan
+                  </button>
+                )}
+                {!isAddingBed && (
+                  <button
+                    type="button"
+                    onClick={handleStartAddBed}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Ruang
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {isAddingBed && (
+              <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                <Input
+                  id="bed_number"
+                  value={newBedName}
+                  onChange={(e) => setNewBedName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleConfirmAddBed();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setIsAddingBed(false);
+                    }
+                  }}
+                  placeholder="Contoh: Ruang 4 atau Ruang VIP"
+                  className="bg-white h-8 text-sm"
+                  autoFocus
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleConfirmAddBed}
+                  disabled={createRoomMutation.isPending}
+                  className="h-8"
+                >
+                  {createRoomMutation.isPending ? 'Menyimpan...' : 'Tambah'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setIsAddingBed(false)}
+                  className="h-8"
+                >
+                  Batal
+                </Button>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {bedOptions.map((bed) => {
+                const isSelected = selectedBed.trim().toLowerCase() === bed.toLowerCase();
+                const occupants = bedOccupants.get(bed.toLowerCase()) || [];
+                const isOccupied = occupants.length > 0;
+                const matchedRoom = roomByName.get(bed.toLowerCase());
+
+                return (
+                  <div key={bed} className="relative group">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        form.setValue('bed_number', isSelected ? '' : bed, { shouldValidate: true })
+                      }
+                      className={cn(
+                        'w-full flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isSelected
+                          ? 'border-primary bg-primary/5 text-primary ring-1 ring-primary'
+                          : isOccupied
+                            ? 'border-amber-200 bg-amber-50/70 text-slate-800 hover:bg-amber-50'
+                            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                      )}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1 pr-4">
+                        <span className="text-sm font-semibold truncate">{bed}</span>
+                        {isSelected && <Check className="h-3.5 w-3.5 text-primary shrink-0" />}
+                      </div>
+                      <span
+                        className={cn(
+                          'mt-0.5 text-[11px] leading-tight line-clamp-1',
+                          isOccupied ? 'text-amber-800 font-medium' : 'text-slate-500'
+                        )}
+                        title={
+                          isOccupied
+                            ? occupants.map((o) => `${o.patientName} (${o.time})`).join(', ')
+                            : 'Tersedia'
+                        }
+                      >
+                        {isOccupied
+                          ? `Terisi: ${occupants[0].patientName}${
+                              !currentAppointmentTime ? ` (${occupants[0].time})` : ''
+                            }${occupants.length > 1 ? ` +${occupants.length - 1}` : ''}`
+                          : 'Kosong / Tersedia'}
+                      </span>
+                    </button>
+
+                    {matchedRoom && !isOccupied && (
+                      <button
+                        type="button"
+                        onClick={() => deleteRoomMutation.mutate(matchedRoom)}
+                        disabled={deleteRoomMutation.isPending}
+                        aria-label={`Hapus ${bed}`}
+                        title={`Hapus ${bed} dari database`}
+                        className="absolute right-1.5 top-1.5 rounded p-0.5 text-slate-400 opacity-0 group-hover:opacity-100 hover:bg-slate-200 hover:text-slate-700 transition-opacity"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 

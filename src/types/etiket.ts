@@ -99,6 +99,7 @@ export interface AppointmentItem {
   ticket?: TicketInfo | null;
   appointment_date: string;
   appointment_time: string;
+  bed_number?: string | null;
   complaint?: string | null;
   status: string;
   notes?: string | null;
@@ -131,8 +132,15 @@ export interface PublicTicketData {
   appointment_date_formatted: string;
   appointment_time: string | null;
   appointment_time_range: string;
+  bed_number?: string | null;
   status: string;
   status_label: string;
   public_url: string;
   pdf_url: string;
+}
+
+export interface RoomItem {
+  id: string;
+  name: string;
+  sort_order: number;
 }

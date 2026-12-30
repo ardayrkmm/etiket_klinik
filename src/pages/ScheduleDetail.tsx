@@ -41,7 +41,6 @@ export default function ScheduleDetail() {
     queryKey: ['appointment-detail', id],
     queryFn: () => etiketService.getTicketByAppointment(id!),
     enabled: Boolean(id),
-    refetchInterval: 5000,
   });
 
   const checkInMutation = useMutation({
@@ -189,6 +188,13 @@ export default function ScheduleDetail() {
                 <p className="text-xs text-slate-600">Jam Sesi</p>
                 <p className="font-semibold text-slate-900 mt-0.5 tabular-nums">
                   {formatTimeRange(appointment)}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-xs text-slate-600">Ruang / Bed</p>
+                <p className="font-semibold text-slate-900 mt-0.5">
+                  {appointment.bed_number || '-'}
                 </p>
               </div>
 

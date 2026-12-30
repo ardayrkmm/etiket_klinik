@@ -10,6 +10,7 @@ import type {
   PatientSummary,
   PhysiotherapistSummary,
   PublicTicketData,
+  RoomItem,
   ServiceSummary,
   TicketInfo,
 } from '@/types/etiket';
@@ -56,6 +57,7 @@ export const etiketService = {
     service_master_id: string;
     appointment_date: string;
     appointment_time: string;
+    bed_number?: string;
     complaint?: string;
     notes?: string;
   }): Promise<AppointmentItem> => {
@@ -71,6 +73,7 @@ export const etiketService = {
       service_master_id: string;
       appointment_date: string;
       appointment_time: string;
+      bed_number?: string;
       status: string;
       complaint?: string;
       notes?: string;
@@ -159,6 +162,20 @@ export const etiketService = {
   getServices: async (): Promise<ServiceSummary[]> => {
     const res = await apiClient.get('/service-masters?per_page=1000&is_active=true');
     return res.data?.data?.data || [];
+  },
+
+  getRooms: async (): Promise<RoomItem[]> => {
+    const res = await apiClient.get('/rooms');
+    return res.data?.data || [];
+  },
+
+  createRoom: async (name: string): Promise<RoomItem> => {
+    const res = await apiClient.post('/rooms', { name });
+    return res.data.data;
+  },
+
+  deleteRoom: async (id: string): Promise<void> => {
+    await apiClient.delete(`/rooms/${id}`);
   },
 
   // Publik (tanpa login)

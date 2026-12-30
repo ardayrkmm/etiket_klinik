@@ -36,7 +36,6 @@ export default function Validation() {
   } = useQuery({
     queryKey: ['tickets-summary', today],
     queryFn: () => etiketService.getSummary(today),
-    refetchInterval: 5000,
   });
 
   const lookupMutation = useMutation({
